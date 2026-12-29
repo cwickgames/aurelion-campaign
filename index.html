@@ -1,0 +1,44 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="robots" content="noindex,nofollow"><meta name="theme-color" content="#05070a">
+<title>After the Sundering: tester sign-in</title>
+<style>
+html,body{margin:0;min-height:100%;background:#05070a;color:#efece4;font:400 18px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+main{min-height:100vh;min-height:100dvh;box-sizing:border-box;display:flex;flex-direction:column;justify-content:center;max-width:460px;margin:auto;padding:32px 24px}
+h1{font:400 clamp(38px,9vw,56px)/1.05 Georgia,"Times New Roman",serif;margin:0 0 8px;color:#fff}h1+p{margin:0 0 30px;color:#e3bd76}
+p{margin:0 0 14px}.dim{color:#a9b2bc;font-size:16px}.err{color:#ff9a8f}
+button{font:inherit;font-weight:600;border:0;border-radius:3px;min-height:54px;padding:0 20px;width:100%;cursor:pointer;margin-top:12px;background:linear-gradient(#f3d9a4,#c48f42);color:#1b1409}
+button.alt{background:none;color:#efece4;box-shadow:inset 0 0 0 1px rgba(239,236,228,.35)}button:focus-visible,input:focus-visible{outline:2px solid #e3bd76;outline-offset:3px}button:disabled{opacity:.6;cursor:default}
+input{font:inherit;width:100%;box-sizing:border-box;background:#0e1319;color:#fff;border:1px solid #46505c;border-radius:3px;padding:14px;margin-top:6px}
+</style></head><body><main>
+<h1>After the Sundering</h1><p>An Aurelion: Empty Thrones campaign</p>
+<div id="msg" role="status"><p>This is a private test version. Sign in with the Google account on the tester list.</p></div>
+<div id="btns"><button id="go">Sign in with Google</button></div>
+<noscript><p class="err">Turn on JavaScript to play.</p></noscript></main>
+<script type="module">
+const $=id=>document.getElementById(id),say=h=>{$('msg').innerHTML=h;},esc=t=>String(t).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const V='10.12.2',OWNER='cwickgames@gmail.com',CFG={apiKey:'AIzaSyD5JhLzZlpbcJDTZtSr47Cko_66Cf7H7UQ',authDomain:'aurelion-81d9e.firebaseapp.com',projectId:'aurelion-81d9e',messagingSenderId:'920877157228',appId:'1:920877157228:web:7503423b83da76ca28c149'};
+const DOC=`https://firestore.googleapis.com/v1/projects/${CFG.projectId}/databases/(default)/documents/config/tester`,b64=s=>Uint8Array.from(atob(s),c=>c.charCodeAt(0));
+const put=(k,v)=>new Promise((ok,no)=>{const r=indexedDB.open('ats-lock',1);r.onupgradeneeded=()=>r.result.createObjectStore('k');r.onerror=()=>no(r.error);r.onsuccess=()=>{const d=r.result,t=d.transaction('k','readwrite');v===undefined?t.objectStore('k').delete(k):t.objectStore('k').put(v,k);t.oncomplete=()=>{d.close();ok();};t.onerror=()=>no(t.error);};});
+let AU,auth,busy=false;
+const btn=(t,f,alt)=>{const b=document.createElement('button');b.textContent=t;if(alt)b.className='alt';b.onclick=f;$('btns').appendChild(b);return b;};
+const other=()=>btn('Use a different Google account',async()=>{await put('key');await put('man');await AU.signOut(auth);location.reload();},1);
+async function unlock(raw){let key;try{key=await crypto.subtle.importKey('raw',b64(raw.trim()),'AES-GCM',false,['decrypt']);}catch(e){throw Error('That unlock code does not match this game.');}const r=await fetch('m.bin?t='+Date.now(),{cache:'no-store'});if(!r.ok)throw Error('The game files could not be reached. Try again in a minute.');const b=await r.arrayBuffer();let d;try{d=await crypto.subtle.decrypt({name:'AES-GCM',iv:b.slice(0,12)},key,b.slice(12));}catch(e){throw Error('That unlock code does not match this game.');}return{key,man:JSON.parse(new TextDecoder().decode(d))};}
+async function play(raw){const u=await unlock(raw);await put('key',u.key);await put('man',u.man);
+ await navigator.serviceWorker.register('sw.js',{updateViaCache:'none'});const reg=await navigator.serviceWorker.ready;await new Promise(ok=>{const c=new MessageChannel();c.port1.onmessage=ok;reg.active.postMessage('refresh',[c.port2]);setTimeout(ok,4000);});
+ say('<p>You\'re in.</p><p class="dim">The first visit downloads a lot, so Wi-Fi is best. Your progress saves in this browser.</p>');$('btns').innerHTML='';btn('Play',()=>{location.href='g/index.html';}).focus();other();}
+async function launch(user){if(busy)return;busy=true;$('btns').innerHTML='';say(`<p>Signed in as ${esc(user.email)}. Checking the tester list.</p>`);
+ try{if(!('serviceWorker'in navigator)||!crypto.subtle)throw Error('This browser can\'t open the locked files. A private window can cause this. Try a normal window in Chrome, Edge or Safari.');
+  const tok=await user.getIdToken(),H={Authorization:'Bearer '+tok},r=await fetch(DOC,{headers:H});
+  if(r.status===403||r.status===401){await put('key');await put('man');say(`<p class="err">${esc(user.email)} isn't on the tester list yet.</p><p class="dim">Ask Colton to add this Google account, then sign in again.</p>`);other();busy=false;return;}
+  if(!r.ok&&r.status!==404)throw Error('The sign-in service didn\'t answer. Try again in a minute.');
+  const f=r.ok?(await r.json()).fields||{}:{};if(f.camp&&f.camp.stringValue){await play(f.camp.stringValue);busy=false;return;}
+  if(user.email.toLowerCase()!==OWNER){say('<p>You\'re on the list, but the campaign isn\'t switched on yet.</p><p class="dim">Check back soon.</p>');other();busy=false;return;}
+  say('<p>One-time setup, only for you: paste the unlock code. After that, everyone on your tester list can play.</p><label class="dim" for="code">Unlock code</label><input id="code" autocomplete="off" spellcheck="false">');
+  const s=btn('Save and play',async()=>{const c=$('code').value.trim();s.disabled=true;let e=$('cerr');if(!e){e=document.createElement('p');e.id='cerr';e.className='err';$('msg').appendChild(e);}e.textContent='';
+   try{await unlock(c);const w=await fetch(DOC+'?updateMask.fieldPaths=camp',{method:'PATCH',headers:{...H,'content-type':'application/json'},body:JSON.stringify({fields:{camp:{stringValue:c}}})});if(!w.ok)throw Error('Firebase didn\'t accept it ('+w.status+'). Send Claude this message.');await play(c);}catch(x){e.textContent=x.message;s.disabled=false;}});other();
+ }catch(e){say(`<p class="err">${esc(e.message||e)}</p>`);btn('Try again',()=>location.reload());other();}busy=false;}
+try{const A=await import(`https://www.gstatic.com/firebasejs/${V}/firebase-app.js`);AU=await import(`https://www.gstatic.com/firebasejs/${V}/firebase-auth.js`);auth=AU.getAuth(A.initializeApp(CFG,'tester'));
+ $('go').onclick=async()=>{try{await launch((await AU.signInWithPopup(auth,new AU.GoogleAuthProvider())).user);}catch(e){if(e.code==='auth/popup-blocked'||e.code==='auth/operation-not-supported-in-this-environment')return AU.signInWithRedirect(auth,new AU.GoogleAuthProvider());if(e.code!=='auth/popup-closed-by-user'&&e.code!=='auth/cancelled-popup-request')say(`<p class="err">Sign-in failed: ${esc(e.message||e)}</p>`);}};
+ AU.getRedirectResult(auth).catch(()=>{});AU.onAuthStateChanged(auth,u=>{if(u&&!u.isAnonymous)launch(u);});
+}catch(e){say('<p class="err">The sign-in service couldn\'t load. Check your connection and reload the page.</p>');}
+</script></body></html>
